@@ -1,6 +1,10 @@
 """Unit tests for mcp-cost-guard."""
 
 import json
+from pathlib import Path
+
+import pytest
+
 from mcp_cost_guard.analyzer import analyze_text, compress_prompt, estimate_tokens, scan_secrets
 from mcp_cost_guard.cli import main
 from mcp_cost_guard.mcp_server import handle_request
@@ -37,6 +41,17 @@ def test_analyze_text_budget_check() -> None:
     )
     assert res.budget_exceeded is True
     assert res.total_estimated_cost_usd > 0.0001
+
+
+def test_cli_missing_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    missing = tmp_path / "non_existent_file.txt"
+
+    assert main(["--file", str(missing)]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "File not found" in captured.err
+    assert missing.name in captured.err
 
 
 def test_cli_json_output(capsys) -> None:

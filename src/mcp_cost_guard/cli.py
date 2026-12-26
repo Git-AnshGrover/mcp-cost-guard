@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import __version__
-from .analyzer import MODEL_PRICING, analyze_text, compress_prompt
+from .analyzer import MODEL_PRICING, AnalysisResult, analyze_text, compress_prompt
 from .mcp_server import run_stdio_server
 
 
@@ -62,12 +62,38 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Launch as a Model Context Protocol (MCP) JSON-RPC stdio server.",
     )
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
         "--json",
         action="store_true",
         help="Output analysis report as formatted JSON.",
     )
+    output.add_argument(
+        "--markdown",
+        action="store_true",
+        help="Output analysis report as a Markdown table.",
+    )
     return parser
+
+
+def _format_markdown(result: AnalysisResult) -> str:
+    rows = [
+        ("Model", result.model),
+        ("Characters", f"{result.character_count:,}"),
+        ("Words", f"{result.word_count:,}"),
+        ("Estimated input tokens", f"{result.estimated_input_tokens:,}"),
+        ("Expected output tokens", f"{result.expected_output_tokens:,}"),
+        ("Estimated input cost (USD)", f"{result.estimated_input_cost_usd:.6f}"),
+        ("Estimated output cost (USD)", f"{result.estimated_output_cost_usd:.6f}"),
+        ("Estimated total cost (USD)", f"{result.total_estimated_cost_usd:.6f}"),
+        ("Context window (tokens)", f"{result.context_window_limit:,}"),
+        ("Context utilization", f"{result.context_utilization_pct:.2f}%"),
+        ("Budget exceeded", "Yes" if result.budget_exceeded else "No"),
+        ("Detected secrets", ", ".join(result.detected_secrets) or "None"),
+    ]
+    lines = ["| Metric | Value |", "| --- | ---: |"]
+    lines.extend(f"| {label} | {value} |" for label, value in rows)
+    return "\n".join(lines)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -114,6 +140,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.json:
         print(json.dumps(result.to_dict(), indent=2))
+    elif args.markdown:
+        print(_format_markdown(result))
     else:
         print("=== MCP Cost Guard Analysis ===")
         print(f"Model                 : {result.model}")

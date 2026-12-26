@@ -30,6 +30,9 @@ mcp-cost-guard --file system_prompt.md --model claude-sonnet-4
 # Enforce a strict USD budget and secret scan in CI/CD
 mcp-cost-guard --file context.txt --max-budget 0.10 --fail-on-secrets --json
 
+# Prepare a Markdown table for a pull request comment
+mcp-cost-guard --file context.txt --markdown > report.md
+
 # List all supported models and pricing per 1M tokens
 mcp-cost-guard --list-models
 ```

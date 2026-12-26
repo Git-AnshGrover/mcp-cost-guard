@@ -1,6 +1,9 @@
 """Unit tests for mcp-cost-guard."""
 
 import json
+
+import pytest
+
 from mcp_cost_guard.analyzer import analyze_text, compress_prompt, estimate_tokens, scan_secrets
 from mcp_cost_guard.cli import main
 from mcp_cost_guard.mcp_server import handle_request
@@ -46,6 +49,46 @@ def test_cli_json_output(capsys) -> None:
     payload = json.loads(captured.out)
     assert payload["model"] == "claude-sonnet-4"
     assert payload["estimated_input_tokens"] > 0
+
+
+def test_markdown_analysis(capsys: pytest.CaptureFixture[str]) -> None:
+    text = "Private | prompt\nsecond line"
+    result = analyze_text(text, expected_output_tokens=25)
+    assert main(["--text", text, "--output-tokens", "25", "--markdown"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == [
+        "| Metric | Value |",
+        "| --- | ---: |",
+        f"| Model | {result.model} |",
+        f"| Characters | {len(text)} |",
+        f"| Words | {result.word_count} |",
+        f"| Estimated input tokens | {result.estimated_input_tokens} |",
+        "| Expected output tokens | 25 |",
+        f"| Estimated input cost (USD) | {result.estimated_input_cost_usd:.6f} |",
+        f"| Estimated output cost (USD) | {result.estimated_output_cost_usd:.6f} |",
+        f"| Estimated total cost (USD) | {result.total_estimated_cost_usd:.6f} |",
+        f"| Context window (tokens) | {result.context_window_limit:,} |",
+        f"| Context utilization | {result.context_utilization_pct:.2f}% |",
+        "| Budget exceeded | No |",
+        "| Detected secrets | None |",
+    ]
+
+
+def test_markdown_preserves_failure_codes_and_only_lists_secret_types(capsys: pytest.CaptureFixture[str]) -> None:
+    fake = "sk-" + "x" * 24
+    args = ["--text", fake, "--markdown", "--max-budget", "0"]
+    assert main(args) == 2
+    assert "| Budget exceeded | Yes |" in capsys.readouterr().out
+    assert main([*args, "--fail-on-secrets"]) == 3
+    output = capsys.readouterr().out
+    assert "| Detected secrets | OpenAI API Key |" in output
+    assert fake not in output
+
+
+def test_markdown_and_json_are_mutually_exclusive() -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["--text", "test", "--json", "--markdown"])
+    assert exc.value.code == 2
 
 
 def test_mcp_server_initialize_and_tool_call() -> None:

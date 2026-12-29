@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -62,7 +63,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Launch as a Model Context Protocol (MCP) JSON-RPC stdio server.",
     )
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
+        "--csv",
+        action="store_true",
+        help="Output the analysis as a CSV header and one data row.",
+    )
+    output.add_argument(
         "--json",
         action="store_true",
         help="Output analysis report as formatted JSON.",
@@ -112,7 +119,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         max_budget_usd=args.max_budget,
     )
 
-    if args.json:
+    if args.csv:
+        row = result.to_dict()
+        row["detected_secrets"] = json.dumps(result.detected_secrets)
+        writer = csv.DictWriter(sys.stdout, fieldnames=list(row), lineterminator="\n")
+        writer.writeheader()
+        writer.writerow(row)
+    elif args.json:
         print(json.dumps(result.to_dict(), indent=2))
     else:
         print("=== MCP Cost Guard Analysis ===")

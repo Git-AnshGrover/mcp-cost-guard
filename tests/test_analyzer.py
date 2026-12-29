@@ -28,6 +28,15 @@ def test_compress_prompt() -> None:
     assert compressed == "Line 1\n\nLine 2"
 
 
+def test_cli_list_models(capsys) -> None:
+    assert main(["--list-models"]) == 0
+
+    output = capsys.readouterr()
+    assert output.err == ""
+    models = [line.split()[0] for line in output.out.splitlines() if line.strip()]
+    assert "claude-sonnet-4" in models
+
+
 def test_analyze_text_budget_check() -> None:
     res = analyze_text(
         "Sample text " * 500,

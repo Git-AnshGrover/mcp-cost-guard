@@ -76,6 +76,32 @@ def scan_secrets(text: str) -> List[str]:
     return findings
 
 
+def redact_secrets(text: str) -> str:
+    """Mask detected credentials without changing the surrounding prompt."""
+    matches = sorted(
+        (match.start(), match.end(), label)
+        for label, pattern in SECRET_PATTERNS.items()
+        for match in pattern.finditer(text)
+    )
+    parts: List[str] = []
+    cursor = 0
+    for start, end, label in matches:
+        if label == "Private Key Block":
+            # The scanner matches only the header. Hide truncated keys through EOF.
+            footer = text[start:end].replace("BEGIN", "END")
+            position = text.find(footer, end)
+            end = len(text) if position == -1 else position + len(footer)
+
+        # Matches can overlap, so only emit text outside all matched spans.
+        if start >= cursor:
+            parts.extend((text[cursor:start], "[REDACTED]"))
+        cursor = max(cursor, end)
+        if cursor == len(text):
+            break
+    parts.append(text[cursor:])
+    return "".join(parts)
+
+
 def compress_prompt(text: str) -> str:
     """
     Losslessly compresses prompt whitespace, redundant blank lines,

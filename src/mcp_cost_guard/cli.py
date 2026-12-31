@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import __version__
-from .analyzer import MODEL_PRICING, analyze_text, compress_prompt
+from .analyzer import MODEL_PRICING, analyze_text, compress_prompt, redact_secrets
 from .mcp_server import run_stdio_server
 
 
@@ -46,6 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--fail-on-secrets",
         action="store_true",
         help="Fail with exit code 3 if API keys or credentials are detected in the prompt.",
+    )
+    parser.add_argument(
+        "--redact",
+        action="store_true",
+        help="Print only the prompt with detected secrets masked, instead of a text or JSON report.",
     )
     parser.add_argument(
         "--compress",
@@ -112,7 +117,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         max_budget_usd=args.max_budget,
     )
 
-    if args.json:
+    if args.redact:
+        sys.stdout.write(redact_secrets(content))
+    elif args.json:
         print(json.dumps(result.to_dict(), indent=2))
     else:
         print("=== MCP Cost Guard Analysis ===")
